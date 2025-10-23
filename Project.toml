@@ -1,0 +1,16 @@
+name = "gravity_example"
+uuid = "350d2940-326d-40c2-a3b9-794bdd3d8537"
+version = "0.1.0"
+authors = ["Mitch Phillipson <mitch.phillipson@gmail.com>"]
+
+[deps]
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+MPSGE = "d5dc2f44-7ae2-49e9-bc77-b47b6bca565d"
+PlotlyJS = "f0f68f2c-4968-5e81-91da-67840de0976a"
+WiNDCContainer = "75ccf2c7-f350-4b24-b7dd-6f142b3d3146"
+
+[compat]
+DataFrames = "1.8.1"
+MPSGE = "0.6.4"
+PlotlyJS = "0.18.17"
+WiNDCContainer = "0.3.0"
