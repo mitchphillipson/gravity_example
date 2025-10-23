@@ -13,9 +13,7 @@ const PS = PlotlyJS
 
 
 X = create_data()
-
 trade = create_trade(X)
-
 T = RegionalTradeTable(X, trade)
 
 esub = 1
