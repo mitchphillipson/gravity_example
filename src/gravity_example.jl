@@ -25,6 +25,6 @@ module gravity_example
 
     include("reconstruction.jl")
 
-    export reconstruct_table
+    export reconstruct_table, lamia
 
 end # module gravity_example

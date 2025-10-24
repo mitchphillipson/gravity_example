@@ -16,6 +16,30 @@ X = create_data()
 trade = create_trade(X)
 T = RegionalTradeTable(X, trade)
 
+
+# Checking Identities
+
+table(T, :Intra_National) |>
+    x -> groupby(x, [:row, :origin]) |>
+    x -> combine(x,
+        :value => sum => :value
+    )
+table(X, :Intermediate_Supply) |>
+    x -> groupby(x, [:row, :state]) |>
+    x -> combine(x, :value => sum => :supply) |>
+    x -> rename(x, :state => :origin)
+
+table(T, :Intra_National) |>
+    x -> groupby(x, [:row, :destination]) |>
+    x -> combine(x,
+        :value => sum => :value
+    )
+table(X, :Intermediate_Demand, :Export, :Import) |>
+    x -> groupby(x, [:row, :state]) |>
+    x -> combine(x, :value => sum => :demand) |>
+    x -> rename(x, :state => :destination)
+
+
 esub = 1
 
 
@@ -150,7 +174,9 @@ begin
 
 
     fix.(PFX, 1)
+
 end
+
 
 solve!(M, cumulative_iteration_limit=0)
 
@@ -165,8 +191,8 @@ end
 
 ## Foreign Iceberg
 for g∈goods, s∈states, c∈countries
-    set_value!(M[:tau_m][g,s,c], 4)
-    set_value!(M[:tau_x][g,s,c], 5)
+    set_value!(M[:tau_m][g,s,c], 2)
+    set_value!(M[:tau_x][g,s,c], 2)
 end;
 
 fix.(M[:SY], value.(M[:SY]));
@@ -203,8 +229,9 @@ set_upper_bound.(
 
 solve!(M)
 
-
+#end
 # Step 4: Verify trade flows
+
 
 N = reconstruct_table(T, M)
 
@@ -257,7 +284,7 @@ PS.plot(
         x = X_AXIS,
         y = Y_AXIS,
         z = DATA,
-        #colorscale = "RdBu",
+        colorscale = "RdBu",
         #colorbar = Dict("title" => "Difference in Trade Flow")
     )
 )

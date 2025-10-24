@@ -45,6 +45,9 @@ function market_clearance(
     return X
 end
 
+function WiNDCContainer.calibrate_fix_variables(M::JuMP.Model, X::AbstractTable) 
+    
+end
 
 function WiNDCContainer.calibrate_constraints(M::JuMP.Model, X::AbstractTable; lower_bound = .01, upper_bound = 10) 
     market_clearance(X; column = :variable, output = :market_clearance) |>
