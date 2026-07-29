@@ -162,7 +162,7 @@ function export_reference(X::AbstractTable, trade::DataFrame, NREF::DataFrame)
             on = :row => :commodity
         ) |>
         x -> transform(x,
-            [:value, :export_share] => ByRow(*) => :computed_export,
+            [:value, :export_share] => ByRow((a,b) -> -a*b) => :computed_export,
             :row => ByRow(y->:export) => :parameter
         ) |>
         x -> select(x, :row, :origin, :destination, :parameter, :computed_export => :value)

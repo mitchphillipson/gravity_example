@@ -2,6 +2,7 @@ module gravity_example
     using WiNDCContainer
     const JuMP = WiNDCContainer.JuMP
     import MPSGE
+    import MPSGE: MPSGEModel, @parameters, @sectors, @commodities, @consumers, @auxiliaries, @production, @input, @output, @demand, @final_demand, @endowment, @aux_constraint, set_start_value, fix
     import WiNDCContainer: WiNDCtable, table, sets, parameters, domain, elements
     import WiNDCContainer: calibrate, calibrate_fix_variables, calibrate_constraints
     import WiNDCContainer: base_table
@@ -25,6 +26,16 @@ module gravity_example
 
     include("reconstruction.jl")
 
-    export reconstruct_table, lamia
+    export reconstruct_table
+
+    include("blog_data.jl")
+
+    export create_blog_data, create_blog_trade
+
+    include("gravity.jl")
+    export gravity_model, calculate_new_flows
+
+
+
 
 end # module gravity_example

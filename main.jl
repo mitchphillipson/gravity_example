@@ -12,35 +12,97 @@ import PlotlyJS
 const PS = PlotlyJS
 
 
-X = create_data()
-trade = create_trade(X)
-T = RegionalTradeTable(X, trade)
+base_data = create_data()
+trade = create_trade(base_data)
+T = RegionalTradeTable(base_data, trade)
 
 
 # Checking Identities
 
+## Domestic Supply
 table(T, :Intra_National) |>
     x -> groupby(x, [:row, :origin]) |>
     x -> combine(x,
         :value => sum => :value
     )
-table(X, :Intermediate_Supply) |>
+table(base_data, :Intermediate_Supply) |>
     x -> groupby(x, [:row, :state]) |>
     x -> combine(x, :value => sum => :supply) |>
     x -> rename(x, :state => :origin)
 
+## Domestic Demand
 table(T, :Intra_National) |>
     x -> groupby(x, [:row, :destination]) |>
     x -> combine(x,
         :value => sum => :value
     )
-table(X, :Intermediate_Demand, :Export, :Import) |>
+table(base_data, :Intermediate_Demand, :Export, :Import) |>
     x -> groupby(x, [:row, :state]) |>
     x -> combine(x, :value => sum => :demand) |>
     x -> rename(x, :state => :destination)
 
 
+innerjoin(
+    table(T, :Intra_National, :Import) |>
+        x -> groupby(x, [:row, :destination]) |>
+        x -> combine(x,
+            :value => sum => :absorption
+        ),
+    
+    table(T, :Export) |>
+        x -> groupby(x, [:row, :origin]) |>
+        x -> combine(x,
+            :value => sum => :export
+        ),
+    on = [:row, :destination => :origin],
+) |>
+x -> transform(x,
+    [:export, :absorption] => ByRow(-) => :demand
+)
+
+table(base_data, :Intermediate_Demand) |>
+    x -> groupby(x, [:row, :state]) |>
+    x -> combine(x, :value => sum => :demand)
+
+
+
+## Foreign Imports
+table(T,:Import) |>
+    x -> groupby(x, [:row, :destination]) |>
+    x -> combine(x,
+        :value => sum => :value
+    )
+
+table(base_data, :Import)
+
+
+## Foreign Exports
+table(T, :Export) |>
+    x -> groupby(x, [:row, :origin]) |>
+    x -> combine(x,
+        :value => sum => :value
+    )
+table(base_data, :Export)
+
+
+##
+reference_absorption(T)
+
+table(T, :Intra_National, :Import) |>
+     x-> groupby(x, [:row, :destination]) |>
+        x -> combine(x,
+            :value => sum => :total
+        )
+
+
+
+
+
+
+
 esub = 1
+
+
 
 
 goods = elements(T, :commodity) |> x -> x[!,:name]
@@ -164,18 +226,14 @@ begin
     end
 
     for g∈goods, r∈countries
-    # if sum(Mref[s,r] for s∈states) != 0
             @aux_constraint(M, SM[g,r],
                 SM[g,r]*PM[g,r] - PFX[g]
             )
-    # end
     end
 
 
 
     fix.(PFX, 1)
-
-end
 
 
 solve!(M, cumulative_iteration_limit=0)
@@ -185,14 +243,71 @@ solve!(M, cumulative_iteration_limit=0)
 
 ## Domestic Iceberg
 
+
+weights = Dict(
+    (:g1, :state1, :state1) => 1,
+    (:g1, :state1, :state2) => 50,
+    (:g1, :state1, :state3) => 1,
+    (:g1, :state2, :state2) => 1,
+    (:g1, :state2, :state3) => 1,
+    (:g1, :state3, :state3) => 1,
+    (:g2, :state1, :state1) => 1,
+    (:g2, :state1, :state2) => 1,
+    (:g2, :state1, :state3) => 1,
+    (:g2, :state2, :state2) => 1,
+    (:g2, :state2, :state3) => 1,
+    (:g2, :state3, :state3) => 1,
+    (:g3, :state1, :state1) => 1,
+    (:g3, :state1, :state2) => 1,
+    (:g3, :state1, :state3) => 1,
+    (:g3, :state2, :state2) => 1,
+    (:g3, :state2, :state3) => 1,
+    (:g3, :state3, :state3) => 1,
+)
+
+
 for g∈goods, s1∈states, s2∈states
-    set_value!(M[:tau_d][g,s1,s2], s1==s2 ? 1 : 20)
+    value = get(weights, (g,s1,s2), missing)
+    value = ismissing(value) ? weights[g,s2,s1] : value
+    set_value!(M[:tau_d][g,s1,s2], value)
 end
+
+
+weights_foreign = Dict(
+    (:g1, :state1, :country1) => 1,
+    (:g1, :state1, :country2) => 50,
+    (:g1, :state1, :country3) => 1,
+    (:g1, :state2, :country1) => 1,
+    (:g1, :state2, :country2) => 1,
+    (:g1, :state2, :country3) => 1,
+    (:g1, :state3, :country1) => 1,
+    (:g1, :state3, :country2) => 1,
+    (:g1, :state3, :country3) => 1,
+    (:g2, :state1, :country1) => 1,
+    (:g2, :state1, :country2) => 1,
+    (:g2, :state1, :country3) => 1,
+    (:g2, :state2, :country1) => 1,
+    (:g2, :state2, :country2) => 1,
+    (:g2, :state2, :country3) => 1,
+    (:g2, :state3, :country1) => 1,
+    (:g2, :state3, :country2) => 1,
+    (:g2, :state3, :country3) => 1,
+    (:g3, :state1, :country1) => 1,
+    (:g3, :state1, :country2) => 1,
+    (:g3, :state1, :country3) => 1,
+    (:g3, :state2, :country1) => 1,
+    (:g3, :state2, :country2) => 1,
+    (:g3, :state2, :country3) => 1,
+    (:g3, :state3, :country1) => 1,
+    (:g3, :state3, :country2) => 1,
+    (:g3, :state3, :country3) => 1,
+)
 
 ## Foreign Iceberg
 for g∈goods, s∈states, c∈countries
-    set_value!(M[:tau_m][g,s,c], 2)
-    set_value!(M[:tau_x][g,s,c], 2)
+    value = weights_foreign[g,s,c]
+    set_value!(M[:tau_m][g,s,c], value)
+    set_value!(M[:tau_x][g,s,c], value)
 end;
 
 fix.(M[:SY], value.(M[:SY]));
@@ -229,6 +344,9 @@ set_upper_bound.(
 
 solve!(M)
 
+end
+
+
 #end
 # Step 4: Verify trade flows
 
@@ -243,21 +361,6 @@ outerjoin(
 )
 
 
-# Compare
-
-## Absorption
-innerjoin(
-    reference_absorption(T) |> x -> select(x, :row, :origin,:value => :old),
-    reference_absorption(N) |> x -> select(x, :row, :origin,:value => :new),
-    on = [:row, :origin]
-)
-
-## Production
-innerjoin(
-    reference_production(T) |> x -> select(x, :row, :origin,:value => :old),
-    reference_production(N) |> x -> select(x, :row, :origin,:value => :new),
-    on = [:row, :origin]
-)
 
 ## Intra National
 
