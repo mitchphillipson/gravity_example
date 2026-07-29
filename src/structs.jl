@@ -17,7 +17,7 @@ function commodity_output(
         column::Symbol = :value, 
         output::Symbol = :value,
     )
-    return table(data, :Intermediate_Supply) |>
+    return table(data, :Intermediate_Supply, :Import) |>
         x -> groupby(x, [:row, :state]) |>
         x -> combine(x, column => sum => output) 
 end
@@ -106,72 +106,67 @@ struct RegionalTradeTable <: AbstractRegionalTradeTable
 end
 
 function national_reference(X::AbstractTable)
-    return outerjoin(
-        commodity_output(X, output = :co) |>
-            x -> rename(x, :state => :origin),
-        local_supply_percent(X, output = :domestic),
-        local_demand_percent(X, output = :local) |>
-            x -> rename(x, :state => :destination),
-        on = :row
-    ) |>
-    x -> transform(x,
-        [:co, :domestic, :local] => ByRow((c,d,l) -> c*d*l) => :value,
-        :co => ByRow(_ -> :intra_national) => :parameter
-    ) |>
-    x -> select(x, [:row, :origin, :destination, :parameter, :value]) 
+
+    return  innerjoin(
+            table(X, :Intermediate_Supply) |>
+                x -> groupby(x, [:row, :state]) |>
+                x -> combine(x, :value => sum => :out_supply) |>
+                x -> rename(x, :state => :origin),
+            table(X, :Intermediate_Supply) |>
+                x -> groupby(x, [:row, :state]) |>
+                x -> combine(x, :value => sum => :in_supply) |>
+                x -> rename(x, :state => :destination),
+            on = [:row],
+        ) |>
+        x -> groupby(x, [:row, :origin]) |>
+        x -> combine(x,
+            :destination => identity => :destination,
+            [:in_supply, :out_supply] => ((d,y) -> y.*d/sum(d)) => :value
+        ) |>
+        x -> transform(x,
+            :value => ByRow(v -> :intra_national) => :parameter
+        )  
 end
 
 function import_reference(X::AbstractTable, trade)
-    trade_shares = trade |>
-            x -> groupby(x, [:commodity, :flow]) |>
-            x -> combine(x,
-                :country => identity => :country,
-                :value => (v -> v ./ sum(v)) => :trade_share
-            )
-
     return innerjoin(
-            table(X, :Import) |> x -> groupby(x, :row) |> x -> combine(x, :value => sum => :total_import),
-            local_demand_percent(X, output = :local),
-            on = [:row]
+            table(X,:Import) |> x -> select(x, :row, :state => :destination, :value),
+            
+            trade |>
+                x -> subset(x, :flow => ByRow(==(:import))) |>
+                x -> groupby(x, :commodity) |>
+                x -> combine(x,
+                    :country => identity => :origin,
+                    :value => (y -> y./sum(y)) => :import_share
+                ),
+            on = :row => :commodity
         ) |>
-        x -> innerjoin(
-            x,
-            trade_shares |> x -> subset(x, :flow => ByRow(==(:import))),
-            on= :row => :commodity
+        x -> transform(x, 
+            [:value, :import_share] => ByRow(*) => :computed_import,
+            :row => ByRow(y->:import) => :parameter
         ) |>
-        x -> transform(x,
-            [:total_import, :trade_share, :local] => ByRow((im,ts,ld) -> im*ts*ld) => :value,
-            :trade_share => ByRow(_ -> :import) => :parameter
-        ) |>
-        x -> select(x, :row, :country => :origin, :state => :destination, :parameter, :value)
+        x -> select(x, :row, :origin, :destination, :parameter, :computed_import => :value)
 end
 
 
 function export_reference(X::AbstractTable, trade::DataFrame, NREF::DataFrame)
-    trade_shares = trade |>
-        x -> groupby(x, [:commodity, :flow]) |>
-        x -> combine(x,
-            :country => identity => :country,
-            :value => (v -> v ./ sum(v)) => :trade_share
-        )
-
     return innerjoin(
-            NREF |>
-                x -> groupby(x, [:row, :origin]) |>
-                x -> combine(x, :value => sum => :nref),
-            commodity_output(X, output = :co),
-            on = [:row,  :origin => :state]
-        ) |>
-        x -> innerjoin(
-            x,
-            trade_shares |> x -> subset(x, :flow => ByRow(==(:export))),
-            on= :row => :commodity
+            table(X,:Export) |> x -> select(x, :row, :state => :origin, :value),
+            trade |>
+                x -> subset(x, :flow => ByRow(==(:export))) |>
+                x -> groupby(x, :commodity) |>
+                x -> combine(x,
+                    :country => identity => :destination,
+                    :value => (y -> y./sum(y)) => :export_share
+                ),
+            on = :row => :commodity
         ) |>
         x -> transform(x,
-            [:co, :trade_share, :nref] => ByRow((c,ts,nref) -> ts*(c - nref)) => :value,
-            :trade_share => ByRow(_ -> :export) => :parameter
+            [:value, :export_share] => ByRow((a,b) -> -a*b) => :computed_export,
+            :row => ByRow(y->:export) => :parameter
         ) |>
-        x -> select(x, :row, :origin, :country => :destination, :parameter, :value) 
+        x -> select(x, :row, :origin, :destination, :parameter, :computed_export => :value)
+
 end
 
 
@@ -193,3 +188,5 @@ function reference_production(X::AbstractRegionalTradeTable; column::Symbol = :v
         )
 
 end
+
+
